@@ -56,6 +56,149 @@ This image installs the software stack, but the full simulation workflow still h
 
 ## Instructions
 
+### Native Ubuntu 20.04 Install
+
+If you want to avoid Apple Silicon `amd64` emulation issues, a native Ubuntu 20.04 `x86_64` machine is the better path for this stack.
+
+Install ROS Noetic first, including catkin tooling:
+
+```bash
+sudo apt update
+sudo apt install -y ros-noetic-desktop-full python3-catkin-tools python3-wstool python3-rosinstall-generator python3-rosdep python3-pip git
+```
+
+Initialize `rosdep` if this machine has not used ROS before:
+
+```bash
+sudo rosdep init
+rosdep update
+```
+
+Create the workspace:
+
+```bash
+mkdir -p ~/apm_ws/src
+cd ~/apm_ws
+catkin init
+source /opt/ros/noetic/setup.bash
+```
+
+Install MAVROS and MAVLink from source:
+
+```bash
+cd ~/apm_ws
+wstool init ~/apm_ws/src
+rosinstall_generator --upstream mavros | tee /tmp/mavros.rosinstall
+rosinstall_generator mavlink | tee -a /tmp/mavros.rosinstall
+wstool merge -t src /tmp/mavros.rosinstall
+wstool update -t src
+rosdep install --from-paths src --ignore-src --rosdistro noetic -y
+catkin build
+source ~/apm_ws/devel/setup.bash
+```
+
+Install GeographicLib datasets:
+
+```bash
+sudo ~/apm_ws/src/mavros/mavros/scripts/install_geographiclib_datasets.sh
+```
+
+Clone `iq_sim`:
+
+```bash
+cd ~/apm_ws/src
+git clone https://github.com/Intelligent-Quads/iq_sim.git
+```
+
+Install ArduPilot and MAVProxy:
+
+```bash
+cd ~
+git clone https://github.com/ArduPilot/ardupilot.git
+cd ~/ardupilot
+Tools/environment_install/install-prereqs-ubuntu.sh -y
+. ~/.profile
+python3 -m pip install --user future pymavlink MAVProxy
+```
+
+Install the ArduPilot Gazebo plugin:
+
+```bash
+cd ~
+git clone https://github.com/khancyr/ardupilot_gazebo.git
+cd ~/ardupilot_gazebo
+mkdir build
+cd build
+cmake ..
+make -j"$(nproc)"
+sudo make install
+```
+
+Add the shell environment:
+
+```bash
+echo 'source /opt/ros/noetic/setup.bash' >> ~/.bashrc
+echo 'source ~/apm_ws/devel/setup.bash' >> ~/.bashrc
+echo 'export PATH=$PATH:$HOME/ardupilot/Tools/autotest' >> ~/.bashrc
+echo 'export PATH=/usr/lib/ccache:$PATH' >> ~/.bashrc
+echo 'source /usr/share/gazebo/setup.sh' >> ~/.bashrc
+echo 'export GAZEBO_MODEL_PATH=$HOME/ardupilot_gazebo/models:$HOME/apm_ws/src/iq_sim/models' >> ~/.bashrc
+source ~/.bashrc
+```
+
+Rebuild the workspace after adding `iq_sim`:
+
+```bash
+cd ~/apm_ws
+catkin build
+source ~/apm_ws/devel/setup.bash
+```
+
+Apply the MAVROS config change in `~/apm_ws/src/mavros/mavros/launch/apm_config.yaml`:
+
+```yaml
+local_position:
+  frame_id: "map"
+  tf:
+    send: true
+    frame_id: "map"
+    child_frame_id: "base_link"
+    send_fcu: false
+```
+
+Then use the stack with three terminals:
+
+1. Gazebo:
+
+```bash
+roslaunch iq_sim runway.launch
+```
+
+2. ArduPilot SITL:
+
+```bash
+cd ~/ardupilot/ArduCopter
+sim_vehicle.py -v ArduCopter -f gazebo-iris --console -m --streamrate=100
+```
+
+3. MAVROS:
+
+```bash
+roslaunch iq_sim apm.launch
+```
+
+First-run SITL commands:
+
+```bash
+param set GUID_OPTIONS 8
+param set MOT_THST_EXPO 0.0
+mode GUIDED
+arm throttle
+takeoff 3
+```
+
+If MAVROS reports `udp0: sendto: Invalid argument`, inspect the `--out` endpoint printed by the SITL terminal and update `~/apm_ws/src/iq_sim/launch/apm.launch` accordingly.
+
 ### Linux Host Setup
 
 Allow local Docker containers to use your X server before starting Gazebo:
