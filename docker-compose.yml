@@ -1,0 +1,22 @@
+services:
+  apm-gazebo:
+    build:
+      context: .
+      platforms:
+        - linux/amd64
+    image: gazebo-apm-noetic
+    container_name: gazebo-apm-noetic
+    platform: linux/amd64
+    stdin_open: true
+    tty: true
+    network_mode: host
+    environment:
+      DISPLAY: ${DISPLAY:-:0}
+      QT_X11_NO_MITSHM: "1"
+      XAUTHORITY: ${XAUTHORITY:-}
+    volumes:
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+      - ${XAUTHORITY:-/dev/null}:${XAUTHORITY:-/dev/null}:ro
+      - .:/workspace:rw
+    working_dir: /root/apm_ws
+    command: bash
